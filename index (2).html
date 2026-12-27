@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My diary</title>
+<style>
+:root{--paper:#eef2f6;--sheet:#fff;--ink:#1d2a44;--soft:#5b6780;--rule:#cdd9ea;--margin:#c2416b}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--paper:#131a2a;--sheet:#1b2438;--ink:#e6ecf7;--soft:#a3afc8;--rule:#33415f;--margin:#e879a0}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.6 Georgia,serif}
+main{max-width:640px;margin:auto;padding:24px 16px}
+h1{margin:0 0 16px;font-size:2rem}
+.sheet{background:var(--sheet);border-left:3px solid var(--margin);padding:16px}
+textarea,input,select,button{font:inherit;color:inherit;background:var(--sheet);border:1px solid var(--rule);border-radius:4px;padding:6px 10px}
+textarea{width:100%;min-height:224px;resize:vertical;border:0;padding:0;line-height:32px;background:repeating-linear-gradient(transparent 0 31px,var(--rule) 31px 32px);background-attachment:local}
+.row{display:flex;flex-wrap:wrap;gap:12px;margin-top:12px;align-items:end}
+label{display:grid;font-size:.85rem;color:var(--soft)}
+button{cursor:pointer}
+#save{background:var(--ink);color:var(--sheet)}
+article{border-bottom:1px solid var(--rule);padding:12px 0}
+article p{margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+small{color:var(--soft)}
+article button{margin-right:8px;font-size:.85rem}
+</style>
+</head>
+<body>
+<main>
+<h1>My diary</h1>
+<div class="sheet">
+<textarea id="text" aria-label="Today's entry" placeholder="How was your day?"></textarea>
+<div class="row">
+<label>Date<input type="date" id="date"></label>
+<label>Mood<select id="mood"><option></option><option>Good</option><option>Okay</option><option>Low</option></select></label>
+<label>Energy<select id="energy"><option></option><option>High</option><option>Normal</option><option>Weak</option></select></label>
+<label>Woke up at<input type="time" id="wake"></label>
+<button id="save">Save entry</button>
+</div>
+<small id="status" role="status"></small>
+</div>
+<div class="row"><h2>Past entries</h2><button id="export">Export my diary</button></div>
+<div id="list"></div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const fields = ["date", "text", "mood", "energy", "wake"];
+let editing = null;
+let entries = [];
+let broken = false;
+try { entries = JSON.parse(localStorage.getItem("entries") || "[]"); }
+catch { broken = true; $("status").textContent = "Saved entries could not be read, so saving is off."; }
+
+function today() {
+  const d = new Date();
+  return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+function store() {
+  if (broken) return false;
+  try { localStorage.setItem("entries", JSON.stringify(entries)); return true; }
+  catch { $("status").textContent = "Could not save. Browser storage may be full or blocked."; return false; }
+}
+function clearForm() {
+  fields.forEach(f => $(f).value = "");
+  $("date").value = today();
+  editing = null;
+}
+function add(parent, tag, text) {
+  const el = document.createElement(tag);
+  el.textContent = text;
+  parent.append(el);
+  return el;
+}
+function render() {
+  const list = $("list");
+  list.textContent = "";
+  if (!entries.length) add(list, "p", "No entries yet. Write your first one above.");
+  [...entries].sort((a, b) => a.date.localeCompare(b.date)).reverse().forEach(e => {
+    const item = add(list, "article", "");
+    add(item, "strong", e.date);
+    add(item, "p", e.text);
+    const info = [e.mood && "Mood: " + e.mood, e.energy && "Energy: " + e.energy, e.wake && "Woke: " + e.wake];
+    add(add(item, "p", ""), "small", info.filter(Boolean).join(", "));
+    add(item, "button", "Edit").onclick = () => {
+      fields.forEach(f => $(f).value = e[f] || "");
+      editing = e.id;
+      $("text").focus();
+    };
+    const del = add(item, "button", "Delete");
+    del.onclick = () => {
+      if (del.textContent === "Delete") { del.textContent = "Tap again to delete"; return; }
+      const old = entries;
+      entries = entries.filter(x => x.id !== e.id);
+      if (!store()) entries = old;
+      if (editing === e.id) clearForm();
+      render();
+    };
+  });
+}
+$("save").onclick = () => {
+  if (!$("text").value.trim()) { $("status").textContent = "Write something first."; return; }
+  const entry = { id: editing || Date.now() };
+  fields.forEach(f => entry[f] = $(f).value);
+  entry.date ||= today();
+  const old = entries;
+  entries = [...entries.filter(x => x.id !== entry.id), entry];
+  if (!store()) { entries = old; return; }
+  clearForm();
+  render();
+  $("status").textContent = "Entry saved.";
+};
+$("export").onclick = () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(entries, null, 2)], { type: "application/json" }));
+  a.download = "diary.json";
+  a.click();
+};
+clearForm();
+render();
+</script>
+</body>
+</html>
