@@ -22,9 +22,23 @@ article{border-bottom:1px solid var(--rule);padding:12px 0}
 article p{margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere}
 small{color:var(--soft)}
 article button{margin-right:8px;font-size:.85rem}
+
+#scene{position:fixed;inset:0;width:100%;height:100%;z-index:-1}
+#bg{position:fixed;top:12px;right:12px;z-index:2}
+main{margin-top:56px;background:var(--paper);border-radius:12px 12px 0 0;transition:transform .7s ease}
+body:not(.writing) main{transform:translateY(calc(100vh - 110px));cursor:pointer}
+@media(prefers-reduced-motion:reduce){main{transition:none}}
+.media{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;z-index:-1}
+.media[hidden]{display:none}
 </style>
 </head>
 <body>
+<svg id="scene" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true"></svg>
+<img id="photo" class="media" alt="" hidden>
+<video id="clip" class="media" muted loop playsinline hidden></video>
+<select id="bg" aria-label="Background">
+<option value="desk">Window and moon</option><option value="mountain">Mountain night</option><option value="space">Starry night video</option><option value="forest">Forest morning</option><option value="plain">Plain paper</option>
+</select>
 <main>
 <h1>My diary</h1>
 <div class="sheet">
@@ -38,7 +52,8 @@ article button{margin-right:8px;font-size:.85rem}
 </div>
 <small id="status" role="status"></small>
 </div>
-<div class="row"><h2>Past entries</h2><button id="export">Export my diary</button></div>
+<div class="row"><h2>Past entries</h2><button id="find">Find links</button><button id="export">Export my diary</button></div>
+<p id="links" role="status" style="white-space:pre-wrap"></p>
 <div id="list"></div>
 </main>
 <script>
@@ -114,6 +129,78 @@ $("export").onclick = () => {
   a.download = "diary.json";
   a.click();
 };
+const rules = [
+  [/\bfell\b(?! asleep)|\bfall(en)? (from|off|down)\b|\bslipped\b|\btripped\b/i, /(knee|back|wrist|ankle|hip|shoulder|elbow|neck|leg|arm)\b.*\b(pain|hurt|ache|swol|swell)|\b(pain|ache|swelling)\b.*\b(knee|back|wrist|ankle|hip|shoulder|elbow|neck|leg|arm)\b/i, 30],
+  [/slept (very )?late|woke (up )?late|overslept|could ?n[o']t sleep|woke:late/i, /\btired\b|\bweak|\bdrained\b|\bsleepy\b|headache/i, 1],
+  [/skipped (breakfast|lunch|dinner|a meal)|did ?n[o']t eat/i, /dizz|\bweak|headache/i, 1],
+  [/screen time|phone all night|gaming all night/i, /headache|eyes? (hurt|pain|ache|strain)/i, 1],
+  [/got (wet|drenched)|in the rain/i, /fever|cough|sore throat|\bcold\b/i, 5],
+  [/workout|\bgym\b|went running|played (football|cricket|basketball)/i, /\bsore\b|muscle (pain|ache)/i, 2]
+];
+const facts = e => `${e.text} ${e.wake >= "09:00" ? "woke:late" : ""} ${e.energy === "Weak" ? "weak" : ""}`;
+$("find").onclick = () => {
+  const list = [...entries].sort((a, b) => a.date.localeCompare(b.date));
+  const found = [];
+  list.forEach((b, j) => list.slice(0, j + 1).forEach(a => {
+    const days = Math.round((new Date(b.date) - new Date(a.date)) / 86400000);
+    if (!rules.some(([cause, effect, max]) => days <= max && cause.test(facts(a)) && effect.test(facts(b)))) return;
+    const gap = days === 0 ? "the same day" : days === 1 ? "1 day later" : `${days} days later`;
+    const first = a === b ? "" : `"${a.text}" (${a.date}) and `;
+    found.push(`${first}"${b.text}" (${first ? gap : b.date}) may be linked. If you feel pain or weakness that continues or gets worse, please see a doctor.`);
+  }));
+  $("links").textContent = found.length ? "Possible links:\n" + found.join("\n\n") : "No clear link found.";
+};
+const rect = (y, h, c) => `<rect y="${y}" width="1600" height="${h}" fill="${c}"/>`;
+const dot = (x, y, r, c) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/>`;
+const shape = (d, c) => `<path d="${d}" fill="${c}"/>`;
+const stars = n => Array.from({length: n}, (_, i) => dot((i * 617) % 1600, (i * 263) % 560, i % 7 ? 1.5 : 3, "#fff")).join("");
+const moon = (x, y) => dot(x, y, 105, "#2b3766") + dot(x, y, 80, "#f4f1dc") + dot(x - 25, y - 20, 14, "#ddd9c0") + dot(x + 22, y + 24, 20, "#ddd9c0");
+const scenes = {
+  desk: () => rect(0, 900, "#111a3a") + stars(60) + moon(1000, 190) + rect(640, 260, "#6b4428") + rect(640, 16, "#8a5a36") + rect(740, 4, "#56351f") + rect(830, 4, "#56351f"),
+  mountain: () => rect(0, 900, "#141d42") + stars(90) + moon(980, 180) + shape("M0 700L330 330L560 560L850 250L1180 600L1360 430L1600 660V900H0Z", "#2b3a66") + shape("M766 340L850 250L935 340L880 325L850 355L815 322Z", "#e8edf7") + shape("M0 760Q400 620 800 740T1600 720V900H0Z", "#0d1430"),
+  space: () => rect(0, 900, "#07071a") + stars(220) + dot(1080, 250, 130, "#c96f4a") + `<ellipse cx="1080" cy="250" rx="220" ry="45" fill="none" stroke="#e8c48a" stroke-width="12" transform="rotate(-18 1080 250)"/>` + dot(480, 180, 45, "#5d8fd6") + dot(760, 1500, 800, "#1f3358"),
+  forest: () => rect(0, 900, "#bfe0e8") + dot(1000, 190, 75, "#ffe39a") + shape("M0 600Q400 420 800 580T1600 540V900H0Z", "#7fae7a") + Array.from({length: 17}, (_, i) => shape(`M${i * 100} ${520 + (i % 3) * 40}l70 200h-140Z`, "#3f7453")).join("") + rect(700, 200, "#2c5740"),
+  plain: () => rect(0, 900, "#d9c9a8")
+};
+function setScene(name) {
+  if (!scenes[name]) name = "desk";
+  $("scene").innerHTML = scenes[name]();
+  $("bg").value = name;
+  const img = $("photo"), vid = $("clip");
+  img.hidden = vid.hidden = true;
+  vid.pause();
+  img.onload = () => { if (vid.hidden) img.hidden = false; };
+  vid.onloadeddata = () => {
+    vid.hidden = false; img.hidden = true;
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) vid.play().catch(() => {});
+  };
+  img.src = name + ".jpg";
+  vid.src = name + ".mp4";
+}
+let saved = "desk";
+try { saved = localStorage.getItem("scene") || saved; } catch {}
+setScene(saved);
+$("bg").onchange = () => {
+  setScene($("bg").value);
+  try { localStorage.setItem("scene", $("bg").value); } catch {}
+};
+const page = document.querySelector("main");
+let timer;
+function raise() {
+  document.body.classList.add("writing");
+  clearTimeout(timer);
+  timer = setTimeout(lower, 8000);
+}
+function lower() {
+  if (scrollY > 100) { raise(); return; }
+  document.activeElement.blur();
+  document.body.classList.remove("writing");
+}
+["pointerdown", "keydown", "input", "focusin", "pointermove"].forEach(t => page.addEventListener(t, raise));
+addEventListener("scroll", () => { if (scrollY > 0) raise(); });
+document.addEventListener("pointerdown", e => {
+  if (!page.contains(e.target) && e.target !== $("bg")) { clearTimeout(timer); scrollTo(0, 0); lower(); }
+});
 clearForm();
 render();
 </script>
